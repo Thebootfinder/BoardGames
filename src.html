@@ -241,6 +241,9 @@ tfoot td{font-weight:800;font-family:var(--display);font-size:17px;border-bottom
 .order-item .mini.danger{color:#fff}
 .confirm-del{gap:8px;padding-right:8px}
 .confirm-del b{flex:1}
+.merge-box{display:flex;flex-direction:column;gap:10px;padding:12px;border:1.5px solid var(--line);border-radius:14px;margin:4px 0 8px}
+.merge-box p{margin:0}
+.merge-box .row{gap:8px;justify-content:flex-end}
 .mini.danger{background:var(--danger);border-color:var(--danger);color:#fff}
 .top .avatar{width:38px;height:38px}
 /* goal, highlights, trophies, rivalries */
@@ -713,6 +716,7 @@ function renderPlayers(){
   const counts = {}; Object.values(S.games).forEach(g=>g.players.forEach(p=>counts[p.id]=(counts[p.id]||0)+1));
   let h = `<header class="top"><button class="icon-btn" data-act="home" aria-label="Retour">${ICON_BACK}</button><h1>Joueurs</h1></header>
     <p class="muted small" style="margin:0">Les joueurs enregistrés sont proposés dans tous les jeux. Supprimer un joueur ne touche pas aux parties déjà jouées.</p>`;
+  if(ui.flash){ h += `<p class="save-note" role="status" style="margin:0;font-size:14px;color:var(--accent);font-weight:700">${esc(ui.flash)}</p>`; ui.flash=''; }
   h += `<section class="section"><form class="add-row" id="add-form-p"><input id="new-player-p" class="input" placeholder="Nouveau joueur" autocomplete="off" enterkeyhint="done"><button class="btn" type="submit" style="min-height:46px;padding:0 16px">Ajouter</button></form>`;
   if(!S.players.length) h += `<div class="empty">Aucun joueur enregistré. Ajoute les habitués de ta tablée ici.</div>`;
   h += `<div class="order-list">`;
@@ -720,6 +724,9 @@ function renderPlayers(){
     if(ui.editPlayer===p.id){
       h += `<form class="order-item" id="rename-form" data-id="${p.id}"><span class="avatar" style="--c:${p.color}">${initial(p.name)}</span><input id="rename-input" class="input" value="${esc(p.name)}" autocomplete="off" style="flex:1;min-width:0;min-height:40px;padding:6px 10px"><button type="submit" aria-label="Enregistrer le nom" style="color:var(--accent)">✓</button></form>
         <div class="swatches" role="group" aria-label="Couleur">${COLORS.map(c=>`<button type="button" class="sw" style="--c:${c}" aria-pressed="${c===p.color}" data-act="color" data-id="${p.id}" data-c="${c}" aria-label="Couleur"></button>`).join('')}</div>`;
+      if(S.players.length>1) h += `<button type="button" class="link" data-act="pmerge" data-id="${p.id}" style="align-self:flex-start;padding:0 4px 8px">Fusionner avec un autre joueur…</button>`;
+    } else if(ui.mergeFrom===p.id){
+      h += mergeBox(p, counts);
     } else if(ui.delPlayer===p.id){
       h += `<div class="order-item confirm-del"><b>Supprimer ${esc(p.name)} ?</b><button class="mini" data-act="pdel-no">Garder</button><button class="mini danger" data-act="pdel-yes" data-id="${p.id}">Supprimer</button></div>`;
     } else {
@@ -730,6 +737,46 @@ function renderPlayers(){
   h += `</div></section>`;
   app.innerHTML = h; dock.hidden = true;
   const ri = document.getElementById('rename-input'); if(ri){ ri.focus(); ri.select(); }
+}
+function mergeBox(p, counts){
+  const to = ui.mergeTo && S.players.find(x=>x.id===ui.mergeTo);
+  const n = c=>plural(c||0,'partie');
+  let h = `<div class="merge-box">`;
+  if(!to){
+    h += `<p><b>Fusionner ${esc(p.name)}</b> avec qui ? Choisis la fiche à garder.</p><div class="order-list">`;
+    S.players.filter(x=>x.id!==p.id).forEach(x=>{
+      h += `<button type="button" class="order-item as-btn row" data-act="pmerge-to" data-id="${x.id}" style="text-align:left"><span class="avatar" style="--c:${x.color}">${initial(x.name)}</span><span class="grow"><b>${esc(x.name)}</b> <span class="muted small">${n(counts[x.id])}</span></span></button>`;
+    });
+    h += `</div><div class="row"><button class="mini" data-act="pmerge-no">Annuler</button></div>`;
+  } else {
+    const both = Object.values(S.games).filter(g=>g.players.some(x=>x.id===p.id) && g.players.some(x=>x.id===to.id)).length;
+    if(both){
+      h += `<p><b>Impossible de fusionner.</b> ${esc(p.name)} et ${esc(to.name)} ont joué ensemble dans ${n(both)} : ce sont sans doute deux personnes différentes.</p><div class="row"><button class="mini" data-act="pmerge-no">OK</button></div>`;
+    } else {
+      h += `<p><b>Fusionner ${esc(p.name)} dans ${esc(to.name)} ?</b></p><p class="muted small">${n(counts[p.id])} de ${esc(p.name)} passe${(counts[p.id]||0)>1?'nt':''} sur ${esc(to.name)}, avec ses scores et ses stats. La fiche ${esc(p.name)} est ensuite supprimée. On ne peut pas revenir en arrière.</p>
+        <div class="row"><button class="mini" data-act="pmerge-no">Annuler</button><button class="mini danger" data-act="pmerge-yes">Fusionner</button></div>`;
+    }
+  }
+  return h + `</div>`;
+}
+/* Moves every game, score and stat of player `from` onto player `to`, then removes `from`. */
+function mergePlayers(from, to){
+  const T = S.players.find(x=>x.id===to); if(!T || from===to) return false;
+  const games = Object.values(S.games).filter(g=>g.players.some(x=>x.id===from));
+  if(games.some(g=>g.players.some(x=>x.id===to))) return false;
+  const f = {[from]:to};
+  games.forEach(g=>{
+    g.players.forEach(p=>{ if(p.id===from){ p.id = to; p.name = T.name; if(g.status==='live' && !g.players.some(y=>y!==p && y.color===T.color)) p.color = T.color; } });
+    g.rounds.forEach(r=>{ r.scores = remapObj(r.scores, f); if(r.marks) r.marks = remapObj(r.marks, f);
+      if(r.raw){ r.raw.vals = remapObj(r.raw.vals, f); r.raw.neg = remapObj(r.raw.neg, f); if(r.raw.closer===from) r.raw.closer = to; if(r.raw.winner===from) r.raw.winner = to; } });
+    persistGame(g);
+  });
+  S.alias = S.alias || {};
+  Object.keys(S.alias).forEach(k=>{ if(S.alias[k]===from) S.alias[k] = to; });
+  S.alias[from] = to;
+  S.players = S.players.filter(x=>x.id!==from); persistPlayers();
+  if(ui.setup){ const sel = ui.setup.selected; ui.setup.selected = sel.includes(to) ? sel.filter(x=>x!==from) : sel.map(x=>x===from?to:x); }
+  return true;
 }
 function renamePlayer(id, name){
   name = name.trim(); const p = S.players.find(x=>x.id===id); if(!p || !name) return;
@@ -1363,11 +1410,17 @@ document.addEventListener('click', e=>{
     case 'open': ui.view='game'; ui.gameId=b.dataset.id; ui.confirmDelete=false; render(); window.scrollTo(0,0); break;
     case 'demo': makeDemo(); break;
     case 'stats': ui.view='stats'; render(); window.scrollTo(0,0); break;
-    case 'players': ui.returnTo = ui.view==='setup' ? 'setup' : 'home'; ui.view='players'; ui.editPlayer=ui.delPlayer=null; render(); window.scrollTo(0,0); break;
+    case 'players': ui.returnTo = ui.view==='setup' ? 'setup' : 'home'; ui.view='players'; ui.editPlayer=ui.delPlayer=ui.mergeFrom=null; render(); window.scrollTo(0,0); break;
     case 'player': ui.playerFrom = ui.view; ui.playerId=b.dataset.id; ui.view='player'; render(); window.scrollTo(0,0); break;
     case 'back-player': ui.view = ui.playerFrom==='players'||ui.playerFrom==='stats' ? ui.playerFrom : 'home'; render(); window.scrollTo(0,0); break;
-    case 'pedit': ui.editPlayer=b.dataset.id; ui.delPlayer=null; render(); break;
-    case 'pdel': ui.delPlayer=b.dataset.id; ui.editPlayer=null; render(); break;
+    case 'pedit': ui.editPlayer=b.dataset.id; ui.delPlayer=ui.mergeFrom=null; render(); break;
+    case 'pdel': ui.delPlayer=b.dataset.id; ui.editPlayer=ui.mergeFrom=null; render(); break;
+    case 'pmerge': ui.mergeFrom=b.dataset.id; ui.mergeTo=null; ui.editPlayer=ui.delPlayer=null; render(); break;
+    case 'pmerge-to': ui.mergeTo=b.dataset.id; render(); break;
+    case 'pmerge-no': ui.mergeFrom=ui.mergeTo=null; render(); break;
+    case 'pmerge-yes': { const a = S.players.find(x=>x.id===ui.mergeFrom), z = S.players.find(x=>x.id===ui.mergeTo);
+      if(a && z && mergePlayers(a.id, z.id)) ui.flash = `${a.name} a été fusionné·e dans ${z.name}.`;
+      ui.mergeFrom=ui.mergeTo=null; render(); break; }
     case 'pdel-no': ui.delPlayer=null; render(); break;
     case 'pdel-yes': deletePlayer(b.dataset.id); ui.delPlayer=null; render(); break;
     case 'color': recolorPlayer(b.dataset.id, b.dataset.c); render(); break;
