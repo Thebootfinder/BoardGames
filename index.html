@@ -1254,7 +1254,7 @@ async function receiveFromText(str){
 function knownIds(){ const k = new Set(S.players.map(p=>p.id)); Object.values(S.games).forEach(g=>g.players.forEach(p=>k.add(p.id))); return k; }
 function openReceive(d){
   if(!d || !d.games) throw new Error('format');
-  const games = (Array.isArray(d.games) ? d.games : Object.values(d.games)).filter(g=>g && g.id && Array.isArray(g.players) && Array.isArray(g.rounds));
+  const games = (Array.isArray(d.games) ? d.games : Object.values(d.games)).filter(g=>g && g.id && Array.isArray(g.players) && Array.isArray(g.rounds) && !/\(exemple\)/.test((g.players[0]||{}).name||''));
   const fresh = games.filter(g=>{ const loc = S.games[g.id]; return !loc || (g.updatedAt||0) > (loc.updatedAt||0); });
   const ip = {}; (d.players||[]).forEach(p=>{ if(p && p.id) ip[p.id] = p; });
   fresh.forEach(g=>g.players.forEach(p=>{ if(!ip[p.id]) ip[p.id] = p; }));
@@ -1278,7 +1278,7 @@ function renderReceive(){
     h += `<p class="hint">Tu as déjà ${I.total>1?'toutes ces parties':'cette partie'}, dans sa version la plus récente.</p></div></div>
       <div class="sheet-foot"><div class="sheet-foot-inner"><button class="btn" data-act="close">OK</button></div></div>`;
   } else {
-    h += `<p class="hint" style="margin:0">${plural(I.games.length,'partie')} à ajouter${I.total>I.games.length?' ('+(I.total-I.games.length)+' déjà chez toi)':''}.</p>`;
+    h += `<p class="hint" style="margin:0">${plural(I.games.length,'partie')} à ajouter${I.total>I.games.length?' ('+(I.total-I.games.length)+' déjà chez toi)':''}. ${I.games.length>1?'Elles s’ajoutent':'Elle s’ajoute'} à celles de ce téléphone, rien n’est effacé.</p>`;
     I.games.slice().sort((a,b)=>(b.finishedAt||b.updatedAt||0)-(a.finishedAt||a.updatedAt||0)).slice(0,6).forEach(g=>{
       const r = ranking(g); const done = g.status==='done';
       h += `<div class="card live-card"><div class="row"><i class="dot" style="--c:${(PRESETS[g.type]||PRESETS.libre).tile}"></i><b class="grow">${esc(gameTitle(g))}</b><span class="pill ${done?'done':''}">${done?fmtDate(g.finishedAt):'En cours'}</span></div>
@@ -1316,7 +1316,7 @@ function applyReceive(){
     g.players.forEach(p=>{ p.id = f[p.id]||p.id; const loc = S.players.find(x=>x.id===p.id); if(loc) p.name = loc.name; });
     g.rounds.forEach(r=>{ r.scores = remapObj(r.scores, f); if(r.marks) r.marks = remapObj(r.marks, f);
       if(r.raw){ r.raw.vals = remapObj(r.raw.vals, f); r.raw.neg = remapObj(r.raw.neg, f); if(r.raw.closer) r.raw.closer = f[r.raw.closer]||r.raw.closer; if(r.raw.winner) r.raw.winner = f[r.raw.winner]||r.raw.winner; } });
-    g.updatedAt = Math.max(src.updatedAt||0, Date.now());
+    g.updatedAt = src.updatedAt||Date.now();
     S.games[g.id] = g;
     if(remote){ remote.col.doc('g_'+g.id).set(JSON.parse(JSON.stringify(g))).catch(()=>{}); }
   });
@@ -1354,9 +1354,9 @@ function renderData(){
   if(ui.flash) h += `<p class="save-note" role="status" style="margin-top:4px;font-size:14px;color:var(--accent);font-weight:700">${esc(ui.flash)}</p>`;
   h += `<section class="section"><div class="section-head"><h2>Ne rien perdre</h2></div><div class="card data-card">
     <p>Tes ${plural(games.length,'partie')} et ${plural(S.players.length,'joueur')} sont enregistrés <b>sur ce téléphone uniquement</b>. Changer de téléphone, vider les données du navigateur ou désinstaller l’appli les efface.</p>
-    <p class="muted small">Crée un fichier de sauvegarde et range-le dans Fichiers, Google Drive, iCloud ou tes mails. Pour tout récupérer, il suffit de le restaurer ici. ${S.lastBackup?'Dernière sauvegarde : '+esc(shortDate(S.lastBackup))+'.':'Aucune sauvegarde pour l’instant.'}</p>
+    <p class="muted small">Crée un fichier de sauvegarde et range-le dans Fichiers, Google Drive, iCloud ou tes mails. Pour tout récupérer, ou réunir les parties jouées sur un autre téléphone, importe-le ici : les parties s’ajoutent aux tiennes, rien n’est effacé. ${S.lastBackup?'Dernière sauvegarde : '+esc(shortDate(S.lastBackup))+'.':'Aucune sauvegarde pour l’instant.'}</p>
     <div class="btn-row"><button class="btn" data-act="export">${ICON_SAVE.replace('<svg','<svg width="20" height="20" style="margin-right:6px"')}Créer une sauvegarde</button>
-    <label class="btn ghost" for="import-file">Restaurer un fichier</label><input type="file" id="import-file" accept="application/json,.json" hidden></div>
+    <label class="btn ghost" for="import-file">Importer un fichier</label><input type="file" id="import-file" accept="application/json,.json" hidden></div>
   </div></section>`;
   h += `<section class="section"><div class="section-head"><h2>Partager avec un ami</h2></div><div class="card data-card">
     <p>Envoie un lien par message : en l’ouvrant, ton ami ajoute les parties à son propre Tablée. Les mêmes joueurs sont reconnus, donc vos stats se cumulent.</p>
