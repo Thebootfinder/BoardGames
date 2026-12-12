@@ -25,13 +25,22 @@ styles = rest[:body_split]
 body = rest[body_split:]
 sw = '''<script>
 if('serviceWorker' in navigator){
-  window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{}));
-  // A new version took over: reload once, unless a round is being typed.
-  let had = !!navigator.serviceWorker.controller, done = false;
+  // Reload once when a new version takes over, but only if this page really saw a
+  // new version install (Firefox on iPhone fires 'controllerchange' on its own,
+  // which used to make the page reload in a loop), and never twice within a minute.
+  let fresh = false, done = false;
+  window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').then(r=>{
+    if(navigator.serviceWorker.controller && (r.installing || r.waiting)) fresh = true;
+    r.addEventListener('updatefound',()=>{ if(navigator.serviceWorker.controller) fresh = true; });
+    return r.update();
+  }).catch(()=>{}));
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
-    if(!had){ had = true; return; } if(done) return; done = true;
+    if(!fresh || done) return;
+    let last = 0; try{ last = +localStorage.getItem('tablee-sw-reload') || 0; }catch(e){}
+    if(Date.now() - last < 60000) return;
+    done = true;
     const busy = ()=>{ const s=document.getElementById('sheet'); return s && !s.hidden; };
-    const go = ()=>{ if(busy()) setTimeout(go, 2000); else location.reload(); };
+    const go = ()=>{ if(busy()) return setTimeout(go, 2000); try{ localStorage.setItem('tablee-sw-reload', Date.now()); }catch(e){} location.reload(); };
     go();
   });
 }
