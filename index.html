@@ -72,6 +72,7 @@ h1,h2,h3{font-family:var(--display);margin:0;text-wrap:balance;letter-spacing:-.
 .tile.wide::after{display:none}
 .tile.wide b{font-size:18px}
 .tile.wide span{color:var(--muted)}
+.tile.wide.half{grid-column:auto;flex-direction:column;align-items:flex-start;justify-content:center}
 
 /* cards */
 .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px}
@@ -190,6 +191,23 @@ tfoot td{font-weight:800;font-family:var(--display);font-size:17px;border-bottom
 .entry-top{cursor:pointer}
 .entry.active{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
 .entry.active .score-box{border-color:var(--accent);background:var(--accent-soft)}
+.sk-box{width:54px;height:50px;padding:2px 0 0;border:1.5px solid var(--line);border-radius:11px;background:var(--surface);color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1;flex:none}
+.sk-box small{font-size:11px;color:var(--muted);font-family:inherit}
+.sk-box b{font-family:var(--display);font-weight:800;font-size:21px;margin-top:3px}
+.sk-box.on{border-color:var(--accent);background:var(--accent-soft)}
+.sk-box.off{opacity:.35}
+.sk-entry .entry-top{gap:6px}
+.sk-entry .entry-extra:has(.preview:empty){display:none}
+.sk-pad{display:flex;flex-direction:column;gap:8px}
+.sk-pad-head{display:flex;align-items:center;gap:10px;min-height:30px}
+.sk-pad-head b{flex:1}
+.sk-nums{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.sk-nums button,.sk-bonus button{height:48px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-family:var(--display);font-size:23px;font-weight:700;touch-action:manipulation}
+.sk-nums button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.sk-bonus{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.sk-bonus button{height:54px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05}
+.sk-bonus button b{font-size:20px}
+.sk-bonus button small{font-family:inherit;font-size:12px;font-weight:500;color:var(--muted)}
 .keypad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 .foot-row{display:flex;gap:8px}
 .foot-row .btn{flex:2}
@@ -363,6 +381,9 @@ const PRESETS = {
   sixqp:{name:'6 qui prend',low:true,target:66,mode:'points',tile:'#7B4FB8',glyph:'66',
     desc:'Moins de têtes gagne · fin à 66',
     rule:'Note les têtes ramassées par chacun à chaque manche. Dès qu’un joueur atteint 66, la partie s’arrête et celui qui en a le moins gagne.'},
+  skull:{name:'Skull King',low:false,target:null,rounds:10,mode:'skull',tile:'#2B3A4F',glyph:'☠',
+    desc:'Paris et plis · 10 manches',
+    rule:'10 manches, avec 1 carte à la manche 1 jusqu’à 10 cartes à la manche 10. Note le pari de chacun, puis ses plis : les points se calculent tout seuls. Pari réussi : 20 par pli (+ bonus). Raté : −10 par pli d’écart. Pari 0 : ±10 × le nombre de cartes.'},
   libre:{name:'Partie libre',low:false,target:null,mode:'points',neg:true,tile:'#3E5C76',glyph:'?',
     desc:'N’importe quel jeu',
     rule:'Règle le sens du classement et un éventuel score de fin. Utile pour le Tarot, la Belote, Yams, etc.'}
@@ -511,9 +532,9 @@ function renderHome(){
     h += `</section>`;
   }
   h += `<section class="section"><div class="section-head"><h2>Nouvelle partie</h2></div><div class="tiles">`;
-  ['skyjo','flip7','uno','sixqp'].forEach(k=>{ const p = PRESETS[k];
+  ['skyjo','flip7','uno','sixqp','skull'].forEach(k=>{ const p = PRESETS[k];
     h += `<button class="tile" style="--tile:${p.tile}" data-glyph="${esc(p.glyph)}" data-act="new" data-type="${k}"><b>${p.name}</b><span>${p.desc}</span></button>`; });
-  h += `<button class="tile wide" data-act="new" data-type="libre"><b>+ Autre jeu</b><span>règles libres</span></button></div></section>`;
+  h += `<button class="tile wide half" data-act="new" data-type="libre"><b>+ Autre jeu</b><span>règles libres</span></button></div></section>`;
 
   h += `<section class="section"><div class="section-head"><h2>Dernières parties</h2>${done.length?'<button class="link" data-act="history">Tout voir</button>':''}</div>`;
   if(done.length){ done.slice(0,3).forEach(g=>{ h += gameCard(g); }); }
@@ -871,7 +892,7 @@ function renderSetup(){
     h += `</div>`;
   }
   h += `</section>`;
-  h += `<section class="section"><div class="section-head"><h2>Règles</h2></div><div class="card" style="display:flex;flex-direction:column;gap:10px">
+  if(!p.rounds) h += `<section class="section"><div class="section-head"><h2>Règles</h2></div><div class="card" style="display:flex;flex-direction:column;gap:10px">
     <div class="field"><label for="g-target">Score de fin de partie</label><input id="g-target" class="input num" inputmode="numeric" pattern="[0-9]*" placeholder="Aucun (fin manuelle)" value="${s.target??''}"></div>
     <label class="toggle" for="g-low"><span><b>Le plus petit score gagne</b><br><span class="muted small">${s.low?'Comme au Skyjo ou au 6 qui prend':'Le plus gros total est en tête'}</span></span><input type="checkbox" class="switch" id="g-low" ${s.low?'checked':''}></label>
   </div></section>`;
@@ -896,7 +917,7 @@ function startGame(){
   const players = s.selected.map(id=>S.players.find(x=>x.id===id)).filter(Boolean).map(x=>({id:x.id,name:x.name,color:x.color}));
   // avoid identical colors inside a game
   const seenC = new Set(); players.forEach(pl=>{ if(seenC.has(pl.color)){ pl.color = COLORS.find(c=>!seenC.has(c))||pl.color; } seenC.add(pl.color); });
-  const g = { id: uid(), type: s.type, name: s.type==='libre' ? (s.name.trim()||'Partie libre') : '', target: s.target||null, low: !!s.low,
+  const g = { id: uid(), type: s.type, name: s.type==='libre' ? (s.name.trim()||'Partie libre') : '', target: p.rounds ? null : (s.target||null), low: p.rounds ? p.low : !!s.low,
     mode: p.mode, players, rounds: [], status:'live', createdAt: Date.now() };
   persistGame(g);
   ui.view='game'; ui.gameId=g.id; ui.setup=null; render(); window.scrollTo(0,0);
@@ -913,7 +934,7 @@ function renderGame(){
     ${n ? `<button class="icon-btn" data-act="share-game" aria-label="Partager la partie">${ICON_SHARE}</button>`:''}
     ${!isDone && n ? `<button class="icon-btn" data-act="undo" aria-label="Annuler la dernière manche">↶</button>`:''}</header>`;
   h += `<div class="meta-line"><span class="pill ${isDone?'done':''}" style="${isDone?'':`background:color-mix(in srgb,${p.tile} 16%,var(--surface));color:var(--ink)`}">${isDone?'Terminée':(n? n+' manche'+(n>1?'s':'')+' jouée'+(n>1?'s':'') : 'Prêts à jouer')}</span>
-    <span>${g.target?(g.low?'Fin à ':'Objectif ')+g.target:'Sans limite'}</span><span>·</span><span>${g.low?'petit score gagne':'gros score gagne'}</span></div>`;
+    <span>${g.target?(g.low?'Fin à ':'Objectif ')+g.target:p.rounds?p.rounds+' manches':'Sans limite'}</span><span>·</span><span>${g.low?'petit score gagne':'gros score gagne'}</span></div>`;
 
   if(isDone){
     const w = r.filter(x=>x.rank===1);
@@ -963,7 +984,7 @@ function renderGame(){
   dock.hidden = false;
   dock.innerHTML = isDone
     ? `<div class="dock-inner"><button class="btn" data-act="replay">Rejouer avec les mêmes joueurs</button></div>`
-    : `<div class="dock-inner"><button class="btn" data-act="round">Saisir la manche ${n+1}</button></div>`;
+    : `<div class="dock-inner"><button class="btn" data-act="round">${g.type==='skull' ? (g.skPending ? 'Saisir les plis · manche '+(n+1) : 'Manche '+(n+1)+' · '+skCards(n)+' carte'+(skCards(n)>1?'s':'')+' · les paris') : 'Saisir la manche '+(n+1)}</button></div>`;
 }
 
 // "How far from the end?" for games with a target score (objective or end threshold).
@@ -1048,7 +1069,8 @@ function roundsTable(g){
     const vals = g.players.map(p=>r.scores[p.id]||0);
     const best = g.low ? Math.min(...vals) : Math.max(...vals);
     h += `<tr data-act="edit" data-i="${i}"><td>${i+1}</td>${g.players.map(p=>{ const v=r.scores[p.id]||0; const m=r.marks&&r.marks[p.id];
-      return `<td class="${v===best?'best':''}">${v}${m==='x2'?'<span class="mark">×2</span>':m==='win'?'<span class="mark">★</span>':''}</td>`; }).join('')}</tr>`;
+      const sk = r.raw && r.raw.sk && r.raw.sk[p.id];
+      return `<td class="${v===best?'best':''}">${v}${m==='x2'?'<span class="mark">×2</span>':m==='win'?'<span class="mark">★</span>':''}${sk?`<span class="mark">${sk.won}/${sk.bid}</span>`:''}</td>`; }).join('')}</tr>`;
   });
   const t = totals(g);
   h += `</tbody><tfoot><tr><td>Total</td>${g.players.map(p=>`<td>${t[p.id]}</td>`).join('')}</tr></tfoot></table></div>`;
@@ -1072,6 +1094,7 @@ function deckTotal(type, picks){
 
 function openEntry(editIndex){
   const g = S.games[ui.gameId];
+  if(g.type==='skull') return openSkull(editIndex);
   const existing = editIndex!=null ? g.rounds[editIndex] : null;
   draft = { edit: editIndex, vals:{}, neg:{}, closer:null, winner:null, mode: g.mode, active:null, fresh:true, calc:null, picks:{}, f7: g.type==='flip7' && localStorage.getItem('tablee-f7kb')!=='1' };
   if(existing){
@@ -1158,7 +1181,7 @@ function setF7Mode(on){
   const zone = document.getElementById('keypad-zone');
   if(on) renderF7(); else zone.innerHTML = keypadHtml(S.games[ui.gameId]);
 }
-function closeEntry(){ sheet.classList.remove('f7-cards'); sheet.hidden = true; sheet.innerHTML=''; document.body.style.overflow=''; draft=null; }
+function closeEntry(){ skKeep(); sheet.classList.remove('f7-cards'); sheet.hidden = true; sheet.innerHTML=''; document.body.style.overflow=''; draft=null; }
 
 function enabledPids(){ const g = S.games[ui.gameId]; return g.players.map(p=>p.id).filter(id=>!(g.mode==='winner' && draft.winner===id)); }
 function updBox(pid){
@@ -1232,6 +1255,9 @@ function readVal(pid){ const raw = String(draft.vals[pid]||'').replace(/[^0-9-]/
 
 function computeRound(g){
   const scores = {}, marks = {};
+  if(draft.sk){ const n = skCards(draft.edit!=null ? draft.edit : g.rounds.length);
+    g.players.forEach(p=>scores[p.id]=skScore(draft.sk[p.id], n));
+    return { scores, marks, raw:{ sk: JSON.parse(JSON.stringify(draft.sk)) } }; }
   g.players.forEach(p=>scores[p.id]=readVal(p.id));
   if(g.mode==='winner' && draft.winner){
     const sum = g.players.filter(p=>p.id!==draft.winner).reduce((a,p)=>a+Math.abs(scores[p.id]),0);
@@ -1254,7 +1280,8 @@ function refreshPreview(){
     const el = document.getElementById('pv-'+p.id); if(!el) return;
     const v = res.scores[p.id]; const nt = t[p.id]+v;
     const tag = res.marks[p.id]==='x2'?' (×2)':res.marks[p.id]==='win'?' ★':'';
-    el.textContent = `${sign(v)}${tag} → ${nt}`;
+    const d = draft.sk && draft.sk[p.id];
+    el.textContent = d && (d.bid==null || d.won==null) ? '' : `${sign(v)}${tag} → ${nt}`;
     el.classList.toggle('up', !!(g.target && nt>=g.target));
     const box = sheet.querySelector(`.entry[data-pid="${p.id}"]`);
     if(box) box.classList.toggle('is-winner', draft.winner===p.id);
@@ -1264,13 +1291,107 @@ function refreshPreview(){
   if(save && g.mode==='winner') save.disabled = !draft.winner;
 }
 
+/* Skull King: bid, then tricks won; points computed. Bids can be kept before the round is played. */
+function skCards(i){ return Math.min(i+1, 10); }
+function skScore(d, n){
+  if(!d || d.bid==null || d.won==null) return 0;
+  if(d.bid===0) return d.won===0 ? 10*n : -10*n;
+  return d.won===d.bid ? 20*d.bid + (d.bonus||0) : -10*Math.abs(d.won-d.bid);
+}
+const SK_BONUS = [[10,'14'],[20,'14 noir'],[20,'Sirène'],[30,'Pirate'],[40,'Skull King']];
+function openSkull(editIndex){
+  const g = S.games[ui.gameId];
+  const existing = editIndex!=null ? g.rounds[editIndex] : null;
+  const n = skCards(existing ? editIndex : g.rounds.length);
+  const src = existing ? (existing.raw && existing.raw.sk) : g.skPending;
+  const sk = {}; g.players.forEach(p=>{ const o = src && src[p.id]; sk[p.id] = { bid: o?o.bid:null, won: o?o.won:null, bonus: o?(o.bonus||0):0 }; });
+  draft = { edit: editIndex, sk, n, field:'bid', active:null, vals:{}, neg:{}, picks:{}, mode:'skull' };
+  const t = totals(g);
+  let h = `<div class="sheet-head"><button class="icon-btn" data-act="close" aria-label="Fermer">✕</button><h2>${existing?'Corriger la manche '+(editIndex+1):'Manche '+(g.rounds.length+1)} · ${n} carte${n>1?'s':''}</h2></div>
+  <div class="sheet-body"><div class="sheet-body-inner">`;
+  if(!existing && !g.skPending) h += `<p class="hint">Note les paris avant de jouer, puis reviens saisir les plis à la fin de la manche.</p>`;
+  g.players.forEach(pl=>{
+    h += `<div class="entry sk-entry" data-pid="${pl.id}"><div class="entry-top"><span class="avatar" style="--c:${pl.color}">${initial(pl.name)}</span>
+      <div class="who"><b>${esc(pl.name)}</b><small class="num">Total ${t[pl.id]}</small></div>
+      ${['bid','won','bonus'].map(f=>`<button type="button" class="sk-box num" id="sk-${f}-${pl.id}" data-act="sk-f" data-pid="${pl.id}" data-f="${f}"><small>${f==='bid'?'Pari':f==='won'?'Plis':'Bonus'}</small><b></b></button>`).join('')}</div>
+      <div class="entry-extra"><span class="preview num" id="pv-${pl.id}"></span></div></div>`;
+  });
+  h += `<p class="hint" id="sk-check"></p></div></div><div class="sheet-foot"><div class="sheet-foot-inner">
+    <div id="keypad-zone"></div>
+    <div id="foot-actions" style="display:flex;flex-direction:column;gap:8px">
+    ${existing?`<div class="confirm"><button class="link" style="color:var(--danger)" data-act="delround">Supprimer cette manche</button></div>`:''}
+    <div class="foot-row"><button class="btn" data-act="save" id="sk-save"></button></div></div></div></div>`;
+  sheet.innerHTML = h; sheet.hidden = false; document.body.style.overflow='hidden';
+  const first = g.players.find(p=>sk[p.id].bid==null) || g.players.find(p=>sk[p.id].won==null) || g.players[0];
+  skFocus(first.id, sk[first.id].bid==null ? 'bid' : 'won', true);
+}
+function skRefresh(){
+  const g = S.games[ui.gameId]; const sk = draft.sk;
+  g.players.forEach(p=>{ const d = sk[p.id];
+    ['bid','won','bonus'].forEach(f=>{ const el = document.getElementById(`sk-${f}-${p.id}`); if(!el) return;
+      const v = d[f]; el.querySelector('b').textContent = f==='bonus' ? (v?'+'+v:'–') : (v==null?'–':v);
+      el.classList.toggle('on', draft.active===p.id && draft.field===f);
+      el.classList.toggle('off', f==='bonus' && d.bid===0); }); });
+  sheet.querySelectorAll('.entry').forEach(e=>e.classList.toggle('active', e.dataset.pid===draft.active));
+  const all = g.players.every(p=>sk[p.id].bid!=null && sk[p.id].won!=null);
+  const sum = g.players.reduce((a,p)=>a+(sk[p.id].won||0),0);
+  const chk = document.getElementById('sk-check');
+  if(chk) chk.textContent = all && sum!==draft.n ? `Attention : ${sum} pli${sum>1?'s':''} au total, alors qu’il y en a ${draft.n} dans cette manche.` : '';
+  const save = document.getElementById('sk-save');
+  if(save){ save.textContent = all ? (draft.edit!=null?'Enregistrer':'Valider la manche') : draft.edit!=null ? 'Complète les paris et les plis' : 'Garder les paris';
+    save.dataset.act = all ? 'save' : 'sk-keep'; save.disabled = !all && draft.edit!=null; }
+  refreshPreview();
+}
+function skPad(){
+  const zone = document.getElementById('keypad-zone'); if(!zone) return;
+  const g = S.games[ui.gameId]; const pl = g.players.find(p=>p.id===draft.active); const d = draft.sk[draft.active];
+  const label = draft.field==='bid' ? 'Pari de ' : draft.field==='won' ? 'Plis gagnés par ' : 'Bonus de ';
+  let h = `<div class="sk-pad"><div class="sk-pad-head"><b>${label}${esc(pl?pl.name:'')}</b>`;
+  if(draft.field==='bonus'){
+    h += `<button type="button" class="mini" data-act="sk-b" data-v="0">Effacer</button></div><p class="hint" style="margin:0">Compté seulement si le pari est réussi.</p>
+      <div class="sk-bonus">${SK_BONUS.map(([v,l])=>`<button type="button" data-act="sk-b" data-v="${v}"><b>+${v}</b><small>${l}</small></button>`).join('')}</div>`;
+  } else {
+    const cur = d[draft.field];
+    h += `</div><div class="sk-nums">${Array.from({length:draft.n+1},(_,v)=>`<button type="button" data-act="sk-n" data-v="${v}" aria-pressed="${cur===v}">${v}</button>`).join('')}</div>`;
+  }
+  zone.innerHTML = h + `</div>`;
+}
+function skFocus(pid, f, noScroll){
+  draft.active = pid; draft.field = f; skPad(); skRefresh();
+  const box = sheet.querySelector(`.entry[data-pid="${pid}"]`);
+  if(box && !noScroll) box.scrollIntoView({block:'nearest', behavior:'smooth'});
+}
+function skSet(v){
+  const g = S.games[ui.gameId]; const ids = g.players.map(p=>p.id); const f = draft.field;
+  draft.sk[draft.active][f] = v; try{ navigator.vibrate && navigator.vibrate(8); }catch(e){}
+  // Move on: next player's bid, then everyone's tricks.
+  const nextEmpty = field => ids.find(id=>draft.sk[id][field]==null);
+  const i = ids.indexOf(draft.active);
+  if(i < ids.length-1 && draft.sk[ids[i+1]][f]==null) return skFocus(ids[i+1], f);
+  const nb = nextEmpty('bid'); if(nb) return skFocus(nb, 'bid');
+  const nw = nextEmpty('won'); if(nw) return skFocus(nw, 'won');
+  skPad(); skRefresh();
+}
+function skBonus(v){
+  const d = draft.sk[draft.active]; d.bonus = v ? (d.bonus||0)+v : 0;
+  try{ navigator.vibrate && navigator.vibrate(8); }catch(e){} skRefresh();
+}
+function skKeep(){
+  if(!draft || !draft.sk || draft.edit!=null) return;
+  const g = S.games[ui.gameId]; if(!g) return;
+  const any = Object.values(draft.sk).some(d=>d.bid!=null || d.won!=null || d.bonus);
+  if(any) g.skPending = JSON.parse(JSON.stringify(draft.sk)); else delete g.skPending;
+  persistGame(g); draft = null; render();
+}
+
 function saveRound(){
   const g = S.games[ui.gameId]; if(!g||!draft) return;
   const res = computeRound(g);
   const round = { scores: res.scores, marks: res.marks, raw: res.raw, at: Date.now() };
   if(draft.edit!=null) g.rounds[draft.edit] = round; else g.rounds.push(round);
-  if(g.status==='live' && reachedTarget(g)){ g.status='done'; g.finishedAt=Date.now(); }
-  persistGame(g); closeEntry(); ui.confirmDelete=false; render();
+  if(g.status==='live' && (reachedTarget(g) || ((PRESETS[g.type]||{}).rounds && g.rounds.length>=PRESETS[g.type].rounds))){ g.status='done'; g.finishedAt=Date.now(); }
+  if(draft.sk) delete g.skPending;
+  persistGame(g); draft.sk = null; closeEntry(); ui.confirmDelete=false; render();
   try{ navigator.vibrate && navigator.vibrate(g.status==='done'?[30,60,30]:15); }catch(e){}
   if(g.status==='done') window.scrollTo({top:0,behavior:'smooth'});
 }
@@ -1546,6 +1667,10 @@ document.addEventListener('click', e=>{
     case 'calc-cancel': if(draft&&draft.calc) closeCalc(); break;
     case 'calc-ok': if(draft&&draft.calc){ const pid=draft.calc.pid; setVal(pid, deckTotal(g.type, draft.calc.picks)); closeCalc(); const ids=enabledPids(); const i=ids.indexOf(pid); if(i>=0 && i<ids.length-1) setActive(ids[i+1]); } break;
     case 'f7': if(draft && draft.f7) f7Toggle(+b.dataset.i); break;
+    case 'sk-f': if(draft && draft.sk) skFocus(b.dataset.pid, b.dataset.f); break;
+    case 'sk-n': if(draft && draft.sk) skSet(+b.dataset.v); break;
+    case 'sk-b': if(draft && draft.sk) skBonus(+b.dataset.v); break;
+    case 'sk-keep': if(draft && draft.sk) closeEntry(); break;
     case 'f7-mode': if(draft) setF7Mode(!draft.f7); break;
     case 'chip': { const pid=b.dataset.pid; setVal(pid, readVal(pid)+(+b.dataset.v)); setActive(pid, true); draft.fresh=false; break; }
     case 'zero': { const pid=b.dataset.pid; delete draft.picks[pid]; setVal(pid, 0); setActive(pid, true); break; }
@@ -1573,7 +1698,8 @@ document.addEventListener('change', e=>{
 });
 document.addEventListener('keydown', e=>{
   const t = e.target;
-  if(draft && !sheet.hidden && !draft.calc && !draft.f7 && !(t.tagName==='INPUT'||t.tagName==='SELECT'||t.tagName==='TEXTAREA') && !e.metaKey && !e.ctrlKey && !e.altKey){
+  if(draft && draft.sk && !sheet.hidden && /^[0-9]$/.test(e.key) && draft.field!=='bonus' && +e.key<=draft.n){ e.preventDefault(); skSet(+e.key); return; }
+  if(draft && !draft.sk && !sheet.hidden && !draft.calc && !draft.f7 && !(t.tagName==='INPUT'||t.tagName==='SELECT'||t.tagName==='TEXTAREA') && !e.metaKey && !e.ctrlKey && !e.altKey){
     const map = {Backspace:'back', Delete:'back', Enter:'next', '-':'sign', '+':'p1'};
     const k = /^[0-9]$/.test(e.key) ? e.key : map[e.key];
     if(k){ e.preventDefault(); pressKey(k); return; }
