@@ -283,6 +283,7 @@ tfoot td{font-weight:800;font-family:var(--display);font-size:17px;border-bottom
 .kpis b{font-family:var(--display);font-weight:800;font-size:28px;line-height:1}
 .kpis span{font-size:13px;color:var(--muted)}
 .seg{margin-top:4px}
+.seg .seg-label{align-self:center;font-size:13px;color:var(--muted);font-weight:700;padding-right:2px}
 .rank-table td:first-child{color:var(--ink)}
 .cell-name{display:inline-flex;align-items:center;gap:6px}
 .recs{display:flex;flex-direction:column;gap:2px}
@@ -436,7 +437,7 @@ const COLORS = ['#E2552B','#2F80C2','#E39B1B','#2E9E62','#8C5BD6','#D94A8C','#15
 /* ---------- State & storage ---------- */
 const LS_KEY = 'tablee.v1';
 let S = { players:[], games:{} };
-let ui = { flash:'', view:'home', gameId:null, setup:null, statFilter:'all', confirmDelete:false };
+let ui = { flash:'', view:'home', gameId:null, setup:null, statFilter:'all', statN:'all', confirmDelete:false };
 let remote = null; // {col}
 let saveMode = 'local';
 
@@ -683,23 +684,29 @@ function computeStats(list){
     const k = gkey(g); const t = totals(g); const w = winners(g); const rk = ranking(g);
     const n = g.rounds.length; const worstRank = Math.max(...rk.map(x=>x.rank));
     const dur = gameDuration(g); const cb = comebackAt(g);
-    const rec = R[k] = R[k] || { label:glabel(g), low:g.low, type:g.type, games:0, rounds:0, bestFinal:null, worstFinal:null, bestRound:null, worstRound:null, margin:null, closest:null, longest:null, fastest:null };
+    const rec = R[k] = R[k] || { label:glabel(g), low:g.low, type:g.type, games:0, rounds:0, bestFinal:null, worstFinal:null, bestRound:null, worstRound:null, margin:null, closest:null, longest:null, fastest:null, busts:null };
     rec.games++; rec.rounds += n;
     const mk = (v,p)=>({v, name:personOf(p).name, color:personOf(p).color, gameId:g.id, at:g.finishedAt});
     const bests = g.rounds.map(r=>roundBest(g,r));
+    const f7 = g.type==='flip7'; const np = rk.length;
     g.players.forEach(p=>{
       const v = t[p.id];
       if(!rec.bestFinal || better(g.low,v,rec.bestFinal.v)) rec.bestFinal = mk(v,p);
       if(!rec.worstFinal || better(g.low,rec.worstFinal.v,v)) rec.worstFinal = mk(v,p);
       g.rounds.forEach(r=>{ const rv = r.scores[p.id]||0;
         if(g.mode==='winner' && rv===0) return; // Uno: 0 = did not win the round
+        if(f7 && rv===0) return; // Flip 7: 0 = busted, too common to be a record
         if(!rec.bestRound || better(g.low,rv,rec.bestRound.v)) rec.bestRound = mk(rv,p);
         if(!rec.worstRound || better(g.low,rec.worstRound.v,rv)) rec.worstRound = mk(rv,p); });
       const pp = P[p.id] = P[p.id] || { id:p.id, name:personOf(p).name, color:personOf(p).color, played:0, wins:0, rounds:0, by:{},
-        second:0, last:0, podium:0, rankSum:0, roundWins:0, x2:0, comebacks:0, streak:0, bestStreak:0, time:0, h2h:{}, form:[] };
+        second:0, last:0, podium:0, rankSum:0, perfSum:0, perfN:0, busts:0, roundWins:0, x2:0, comebacks:0, streak:0, bestStreak:0, time:0, h2h:{}, form:[] };
       const me = rk.find(x=>x.p.id===p.id); const won = w.includes(p.id);
       pp.played++; if(won) pp.wins++; pp.rounds += n; pp.time += dur;
       pp.rankSum += me.rank; if(me.rank<=3) pp.podium++;
+      // Place score that does not depend on table size: 100 = first, 0 = last.
+      if(np>1){ pp.perfSum += (np-me.rank)/(np-1); pp.perfN++; }
+      if(f7){ const z = g.rounds.filter(r=>(r.scores[p.id]||0)===0).length; pp.busts += z;
+        if(z && (!rec.busts || z>rec.busts.v)) rec.busts = mk(z,p); }
       if(me.rank===2 && !w.includes(p.id)) pp.second++;
       if(rk.length>1 && me.rank===worstRank && worstRank>1) pp.last++;
       pp.streak = won ? pp.streak+1 : 0; if(pp.streak>pp.bestStreak) pp.bestStreak = pp.streak;
@@ -738,9 +745,10 @@ function trophies(P){
   give('🔥','En feu', x=>x.bestStreak, 2, v=>v+' victoires d’affilée');
   give('🚀','Roi de la remontée', x=>x.comebacks, 1, v=>plural(v,'victoire')+' depuis la dernière place');
   give('🎯','Le sniper', x=>x.rounds>=8 ? x.roundWins/x.rounds : null, 0.01, v=>'gagne '+Math.round(v*100)+' % des manches');
-  give('🧠','Toujours placé', x=>x.played>=3 ? -x.rankSum/x.played : null, -1e9, v=>'rang moyen '+fmt1(-v));
+  give('🧠','Toujours placé', x=>x.perfN>=3 ? perf(x) : null, 0, v=>'perf. '+v+' / 100');
   give('🥈','Éternel second', x=>x.second, 2, v=>v+' fois deuxième');
   give('🐢','Lanterne rouge', x=>x.last, 1, v=>v+' fois dernier·e');
+  give('💣','Casse-cou', x=>x.busts, 2, v=>v+' manches à 0 au Flip 7');
   give('💥','Kamikaze', x=>x.x2, 1, v=>plural(v,'score doublé','scores doublés')+' au Skyjo');
   give('🎲','Le pilier', x=>x.played, 2, v=>v+' parties jouées');
   give('⏳','Accro', x=>x.time, 30*60000, v=>fmtDur(v)+' de jeu');
@@ -768,6 +776,7 @@ function gameFilterSeg(list, f, act){
   keys.forEach(k=>{ h += `<button aria-pressed="${f===k}" data-act="${act}" data-f="${esc(k)}">${esc(seen[k])}</button>`; });
   return h + `</div>`;
 }
+function perf(x){ return x.perfN ? Math.round(x.perfSum*100/x.perfN) : null; }
 function pct(a,b){ return b ? Math.round(a*100/b)+' %' : '–'; }
 
 function statsSection(done){
@@ -789,7 +798,7 @@ function recordsCard(rec){
     ${recordLine(rec.low?'Plus petit score final':'Plus gros score final', rec.bestFinal)}
     ${recordLine('Pire score final', rec.worstFinal)}
     ${recordLine('Meilleure manche', rec.bestRound)}
-    ${recordLine('Pire manche', rec.worstRound)}
+    ${rec.type==='flip7' ? recordLine('Le plus de manches à 0', rec.busts, ' en 1 partie') : recordLine('Pire manche', rec.worstRound)}
     ${recordLine('Plus gros écart à l’arrivée', rec.margin, ' pts')}
     ${rec.games>1?recordLine('Arrivée la plus serrée', rec.closest, ' pts'):''}
     ${recordLine('Victoire la plus rapide', rec.fastest, ' manches')}
@@ -798,10 +807,14 @@ function recordsCard(rec){
 
 function renderStats(){
   const all = doneGames(); const f = ui.statFilter || 'all';
-  const list = all.filter(g=>f==='all'||gkey(g)===f);
+  const byG = all.filter(g=>f==='all'||gkey(g)===f);
+  const sizes = [...new Set(byG.map(g=>g.players.length))].sort((a,b)=>a-b);
+  if(ui.statN!=='all' && !sizes.includes(ui.statN)) ui.statN = 'all';
+  const nf = ui.statN; const list = byG.filter(g=>nf==='all'||g.players.length===nf);
   let h = `<header class="top"><button class="icon-btn" data-act="home" aria-label="Retour">${ICON_BACK}</button><h1>Stats</h1></header>`;
   if(!all.length){ app.innerHTML = h + `<div class="empty">Termine une première partie pour voir les classements, les trophées et les records ici.</div>`; dock.hidden=true; return; }
   h += gameFilterSeg(all, f, 'stat');
+  if(sizes.length>1) h += `<div class="seg" role="group" aria-label="Filtrer par nombre de joueurs"><span class="seg-label">Joueurs</span><button aria-pressed="${nf==='all'}" data-act="stat-n" data-n="all">Tous</button>${sizes.map(k=>`<button aria-pressed="${nf===k}" data-act="stat-n" data-n="${k}">${k}</button>`).join('')}</div>`;
   const { P, R } = computeStats(list);
   const rows = Object.values(P).sort((a,b)=>b.wins-a.wins || (b.wins/b.played)-(a.wins/a.played) || b.played-a.played);
   const totalRounds = list.reduce((a,g)=>a+g.rounds.length,0);
@@ -813,13 +826,13 @@ function renderStats(){
     <div><b>${f==='all'&&favGame?esc(favGame[0]):list.length?(totalRounds/list.length).toFixed(1).replace('.',','):'–'}</b><span>${f==='all'?'jeu favori':'manches / partie'}</span></div>
     <div><b>${favDay?WEEKDAYS[favDay[0]]:'–'}</b><span>jour préféré</span></div></div>`;
   h += `<section class="section"><div class="section-head"><h2>Classement ${f==='all'?'cumulé':''}</h2><span class="muted small">Touche un joueur</span></div>
-    <div class="table-wrap"><table class="rank-table"><thead><tr><th>Joueur</th><th>Parties</th><th>Victoires</th><th>% vict.</th><th>Rang moy.</th>${f!=='all'?'<th>Moy.</th><th>Record</th>':'<th>Jeux</th>'}</tr></thead><tbody>`;
+    <div class="table-wrap"><table class="rank-table"><thead><tr><th>Joueur</th><th>Parties</th><th>Victoires</th><th>% vict.</th><th>Perf.</th>${f!=='all'?'<th>Moy.</th><th>Record</th>':'<th>Jeux</th>'}</tr></thead><tbody>`;
   rows.forEach((x,i)=>{
     const by = Object.values(x.by); const b = by[0];
-    h += `<tr data-act="player" data-id="${x.id}"><td><span class="cell-name"><i class="dot" style="--c:${x.color}"></i>${i===0&&x.wins?'<span class="crown">★</span> ':''}${esc(x.name)}</span></td><td>${x.played}</td><td><b>${x.wins}</b></td><td>${pct(x.wins,x.played)}</td><td>${fmt1(x.rankSum/x.played)}</td>
+    h += `<tr data-act="player" data-id="${x.id}"><td><span class="cell-name"><i class="dot" style="--c:${x.color}"></i>${i===0&&x.wins?'<span class="crown">★</span> ':''}${esc(x.name)}</span></td><td>${x.played}</td><td><b>${x.wins}</b></td><td>${pct(x.wins,x.played)}</td><td>${perf(x)??'–'}</td>
       ${f!=='all'?`<td>${Math.round(b.sum/b.played)}</td><td>${b.best}</td>`:`<td>${by.length}</td>`}</tr>`;
   });
-  h += `</tbody></table></div></section>`;
+  h += `</tbody></table></div><p class="hint" style="margin:8px 2px 0">Perf. : place moyenne sur 100, en tenant compte du nombre de joueurs (100 = toujours premier, 50 = au milieu, 0 = toujours dernier).</p></section>`;
   const tr = trophies(P);
   if(tr.length) h += `<section class="section"><div class="section-head"><h2>Trophées</h2><span class="muted small">${f==='all'?'Tous jeux confondus':'Sur ce jeu'}</span></div><div class="trophies">${tr.map(trophyCard).join('')}</div></section>`;
   const pairs = [];
@@ -840,7 +853,7 @@ function renderPlayer(){
   let h = `<header class="top"><button class="icon-btn" data-act="back-player" aria-label="Retour">${ICON_BACK}</button><span class="avatar" style="--c:${any.color}">${initial(any.name)}</span><h1>${esc(any.name)}</h1></header>`;
   if(!me){ app.innerHTML = h + `<div class="empty">${esc(any.name)} n’a pas encore terminé de partie.</div>`; dock.hidden=true; return; }
   h += `<div class="kpis"><div><b class="num">${me.played}</b><span>parties</span></div><div><b class="num">${me.wins}</b><span>victoires</span></div><div><b class="num">${pct(me.wins,me.played)}</b><span>de victoires</span></div></div>`;
-  h += `<div class="kpis soft"><div><b class="num">${me.streak}</b><span>série en cours</span></div><div><b class="num">${me.bestStreak}</b><span>meilleure série</span></div><div><b class="num">${fmt1(me.rankSum/me.played)}</b><span>rang moyen</span></div></div>`;
+  h += `<div class="kpis soft"><div><b class="num">${me.streak}</b><span>série en cours</span></div><div><b class="num">${me.bestStreak}</b><span>meilleure série</span></div><div><b class="num">${perf(me)??'–'}</b><span>perf. / 100</span></div></div>`;
   const mine = trophies(computeStats(everything).P).filter(t=>t.x.id===id);
   if(mine.length) h += `<section class="section"><div class="section-head"><h2>Ses trophées</h2></div><div class="badges">${mine.map(t=>`<span class="badge">${t.icon} ${esc(t.title)}</span>`).join('')}</div></section>`;
   h += `<section class="section"><div class="section-head"><h2>Forme récente</h2><span class="muted small">Place à chaque partie, la plus récente à gauche</span></div><div class="form-row">${me.form.slice(0,10).map(f=>`<span class="fchip r${f.rank}" title="${f.rank}e sur ${f.of}">${f.rank}</span>`).join('')}</div></section>`;
@@ -1127,7 +1140,9 @@ function highlights(g){
     if(!best || (g.low ? v<best.v : v>best.v)) best = {v, id:p.id, i};
     if(!worst || (g.low ? v>worst.v : v<worst.v)) worst = {v, id:p.id, i}; }));
   if(best) items.push(['⚡', `Meilleure manche : ${nm(best.id)} avec ${best.v} pts (manche ${best.i+1})`]);
-  if(worst && g.mode!=='winner' && worst.v!==best.v) items.push(['🧊', `Manche à oublier : ${nm(worst.id)} avec ${worst.v} pts (manche ${worst.i+1})`]);
+  if(g.type==='flip7'){ const z = {}; g.rounds.forEach(r=>g.players.forEach(p=>{ if((r.scores[p.id]||0)===0) z[p.id]=(z[p.id]||0)+1; }));
+    const tz = topOf(z); if(tz && tz[1]>1) items.push(['💣', `${nm(tz[0])} a fini ${tz[1]} manches à 0`]); }
+  else if(worst && g.mode!=='winner' && worst.v!==best.v) items.push(['🧊', `Manche à oublier : ${nm(worst.id)} avec ${worst.v} pts (manche ${worst.i+1})`]);
   const x2 = {}; g.rounds.forEach(r=>Object.entries(r.marks||{}).forEach(([id,m])=>{ if(m==='x2') x2[id]=(x2[id]||0)+1; }));
   const tx = topOf(x2); if(tx) items.push(['💥', `${nm(tx[0])} s’est fait doubler ${tx[1]} fois`]);
   if(g.status==='done'){ const at = comebackAt(g); if(at>=0) items.push(['🚀', `Remontée : ${nm(winners(g)[0])} était en dernière place après la manche ${at+1}`]); }
@@ -1750,6 +1765,7 @@ document.addEventListener('click', e=>{
     case 'share-copy': shareCopy(); break;
     case 'recv-ok': applyReceive(); break;
     case 'stat': ui.statFilter=b.dataset.f; render(); break;
+    case 'stat-n': ui.statN = b.dataset.n==='all' ? 'all' : +b.dataset.n; render(); break;
     case 'pick': { const id=b.dataset.id; const s=ui.setup; const i=s.selected.indexOf(id); if(i>=0) s.selected.splice(i,1); else s.selected.push(id); render(); break; }
     case 'unpick': { const s=ui.setup; s.selected=s.selected.filter(x=>x!==b.dataset.id); render(); break; }
     case 'up': { const s=ui.setup; const i=+b.dataset.i; if(i>0){ [s.selected[i-1],s.selected[i]]=[s.selected[i],s.selected[i-1]]; render(); } break; }
